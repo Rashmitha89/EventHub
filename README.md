@@ -1,75 +1,76 @@
-# Campus EventHub 
+EventHub - Campus Event Information Web App
+For Students (Viewers)
+Event Discovery: Browse through "New" and "Ongoing" campus events.
 
-**Campus EventHub** is a modern, responsive web application designed for university students and administrators to manage and discover campus events seamlessly. 
+Search & Filter: Quickly find events by title or category.
 
----
+Real-time Updates: See the latest event details instantly.
 
-##  Features
+RSVP System: Register for events with a single click.
 
-### For Students (Viewers):
-- **Event Discovery**: Browse through "New" and "Ongoing" campus events.
-- **Search & Filter**: Quickly find events by title or category.
-- **Real-time Updates**: See the latest event details instantly.
-- **RSVP System**: Register for events with a single click.
-- **Feedback & Ratings**: Rate and review events to share your experience.
+Feedback & Ratings: Rate and review events to share your experience.
 
-### For Administrators:
-- **Comprehensive Dashboard**: View key metrics (Total Events, RSVPs, Feedback).
-- **Event Management**: Create, Update, and Delete event listings.
-- **Registration Control**: Approve or manage student RSVPs.
-- **Feedback Analysis**: View user reviews grouped by event for better insights.
-- **Role-Based Security**: Secure access to the Admin Panel.
+For Administrators
+Comprehensive Dashboard: View key metrics (Total Events, RSVPs, Feedback).
 
----
+Event Management: Create, Update, and Delete event listings.
 
-##  Tech Stack
+Registration Control: Approve or manage student RSVPs.
 
-- **Frontend**: Blazor WebAssembly (.NET 8.0)
-- **Database & Auth**: Firebase Firestore & Firebase Authentication
-- **Styling**: Bootstrap 5 + Vanilla CSS
-- **Icons**: Bootstrap Icons
+Feedback Analysis: View user reviews grouped by event for better insights.
 
----
+Role-Based Security: Secure access to the Admin Panel.
 
-##  Setup Instructions
+Tech Stack
+Frontend: Blazor WebAssembly (.NET 8.0)
 
-### Prerequisites
-1. **.NET 8.0 SDK** installed.
-2. **Visual Studio 2022** or **VS Code**.
-3. A **Firebase Project** (Google Account required).
+Database & Auth: Firebase Firestore & Firebase Authentication
 
-### Steps to Run Locally
+Styling: Bootstrap 5 + Vanilla CSS
 
-1. **Clone the Repository**:
-   ```bash
-   git clone <repository-url>
-   cd BookAPP
-   ```
+Icons: Bootstrap Icons
 
-2. **Configure Firebase**:
-   - Go to the [Firebase Console](https://console.firebase.google.com/).
-   - Create a new project.
-   - Register a "Web App" and copy the `firebaseConfig` object.
-   - Open `wwwroot/index.html` and replace the existing `firebaseConfig` with your own.
+Setup Instructions
+Prerequisites
+.NET 8.0 SDK installed.
 
-3. **Set Up Database Rules**:
-   - In Firestore, set up a collection named `events`, `rsvps`, and `feedback`.
-   - Ensure the security rules allow read/write access based on your requirements.
+Visual Studio 2022 or VS Code.
 
-4. **Run the Application**:
-   - Open the solution in Visual Studio.
-   - Press **F5** or run:
-     ```bash
-     dotnet run
-     ```
-   - The app will be available at `http://localhost:5245`.
+A Firebase Project (Google Account required).
 
-###  Admin Credentials (Default for Testing)
-- **Email**: `admin`
-- **Password**: `1234`
-*(Note: These are hardcoded for local testing in `index.html`)*
+Steps to Run Locally
+Clone the Repository:
 
----
+Bash
+git clone https://github.com/Rashmitha89/EventHub.git
+cd EventHub
+Configure Firebase:
 
-##  License
-This project is for educational purposes as part of a university assignment.
+Go to the Firebase Console.
+
+Create a new project.
+
+Register a "Web App" and copy the firebaseConfig object.
+
+Open wwwroot/index.html and replace the existing firebaseConfig with your own.
+
+Set Up Database Rules:
+
+In Firestore, set up collections named events, rsvps, and feedback.
+
+Ensure the security rules allow read/write access based on your requirements.
+
+Run the Application:
+
+Open the EventHub.sln solution in Visual Studio.
+
+Press F5 or run:
+
+Bash
+dotnet run
+The app will be available at http://localhost:5245.
+
+Admin Credentials (Default for Testing)
+Email: admin
+
+Password: 1234 (Note: These are hardcoded for local testing in index.html)
