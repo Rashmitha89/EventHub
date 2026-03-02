@@ -1,4 +1,4 @@
-EventHub - Campus Event Information Web App
+**EventHub - Campus Event Information Web App**
 For Students (Viewers)
 Event Discovery: Browse through "New" and "Ongoing" campus events.
 
