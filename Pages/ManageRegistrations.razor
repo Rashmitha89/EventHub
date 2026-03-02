@@ -1,0 +1,128 @@
+@page "/ManageRegistrations"
+@inject IJSRuntime JS
+@using EventHub.Models
+
+<div class="container mt-4">
+    <h1>Manage Event Registrations</h1>
+    <p class="text-muted">Review and update student RSVP status.</p>
+
+    @if (rsvps == null)
+    {
+        <p><em>Loading registrations...</em></p>
+    }
+    else if (rsvps.Count == 0)
+    {
+        <div class="alert alert-secondary">No registrations found.</div>
+    }
+    else
+    {
+        <table class="table table-striped mt-4 shadow-sm bg-white rounded">
+            <thead class="thead-dark">
+                <tr>
+                    <th>Student Name</th>
+                    <th>Email</th>
+                    <th>Event ID</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in rsvps)
+                {
+                    <tr>
+                        <td>@r.StudentName</td>
+                        <td>@r.StudentEmail</td>
+                        <td>@r.EventId</td>
+                        <td>@r.RegistrationDate.ToString("yyyy-MM-dd")</td>
+                        <td>
+                            <span class="badge @(GetBadgeClass(r.Status))">@r.Status</span>
+                        </td>
+                        <td>
+                            <div class="d-flex gap-2">
+                                @if (r.Status == "Pending")
+                                {
+                                    <button class="btn btn-sm btn-success px-3 rounded-pill shadow-sm" @onclick='() => UpdateStatus(r.Id, "Approved")'>
+                                        <i class="bi bi-check-lg"></i> Approve
+                                    </button>
+                                    <button class="btn btn-sm btn-danger px-3 rounded-pill shadow-sm" @onclick='() => UpdateStatus(r.Id, "Rejected")'>
+                                        <i class="bi bi-x-lg"></i> Reject
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-outline-secondary px-3 rounded-pill" @onclick='() => UpdateStatus(r.Id, "Pending")'>
+                                        <i class="bi bi-arrow-counterclockwise"></i> Reset
+                                    </button>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<style>
+    .table-container {
+        background: rgba(255, 255, 255, 0.7);
+        backdrop-filter: blur(10px);
+        border-radius: 15px;
+        overflow: hidden;
+    }
+    .table thead {
+        background: #2c3e50;
+        color: white;
+    }
+    .btn-success {
+        background-color: #198754;
+        border: none;
+        transition: transform 0.2s;
+    }
+    .btn-success:hover {
+        transform: scale(1.05);
+        background-color: #157347;
+    }
+    .btn-danger {
+        background-color: #dc3545;
+        border: none;
+        transition: transform 0.2s;
+    }
+    .btn-danger:hover {
+        transform: scale(1.05);
+        background-color: #bb2d3b;
+    }
+    .badge {
+        font-weight: 500;
+        padding: 0.5em 0.8em;
+    }
+</style>
+
+@code {
+    List<RSVP>? rsvps;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadRSVPs();
+    }
+
+    private async Task LoadRSVPs()
+    {
+        rsvps = await JS.InvokeAsync<List<RSVP>>("eventInterop.getRSVPs");
+    }
+
+    private async Task UpdateStatus(string id, string status)
+    {
+        Console.WriteLine($"[C#] Updating RSVP {id} to {status}");
+        await JS.InvokeVoidAsync("eventInterop.updateRSVPStatus", id, status);
+        await LoadRSVPs(); // Refresh
+    }
+
+    private string GetBadgeClass(string status) => status switch
+    {
+        "Approved" => "bg-success",
+        "Rejected" => "bg-danger",
+        _ => "bg-warning text-dark"
+    };
+}

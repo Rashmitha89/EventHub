@@ -1,0 +1,225 @@
+@page "/AdminDashboard"
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@using EventHub.Models
+
+@if (isCheckingAccess)
+{
+    <div class="container mt-5 text-center">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2 text-muted">Verifying access...</p>
+    </div>
+}
+else if (!isAdmin)
+{
+    <div class="container mt-5">
+        <div class="row justify-content-center">
+            <div class="col-md-6 text-center">
+                <div class="card shadow-lg border-0 p-5" style="border-radius: 20px;">
+                    <i class="bi bi-exclamation-triangle-fill text-danger display-1 mb-4"></i>
+                    <h1 class="fw-bold text-danger">Access Denied</h1>
+                    <p class="lead text-muted mb-4">You do not have permission to access the Admin Panel. Please log in with an administrator account.</p>
+                    <div class="d-grid gap-2">
+                        <button class="btn btn-primary btn-lg" @onclick='() => Nav.NavigateTo("/Login")'>
+                            Go to Login
+                        </button>
+                        <button class="btn btn-outline-secondary" @onclick='() => Nav.NavigateTo("/")'>
+                            Back to Home
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container mt-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1>Admin Panel</h1>
+            <div>
+                <button class="btn btn-outline-primary me-2" @onclick='ScrollToEvents'>
+                    <i class="bi bi-pencil-square"></i> Manage Events
+                </button>
+                <button class="btn btn-outline-success me-2" @onclick='() => Nav.NavigateTo("/ManageRegistrations")'>
+                    <i class="bi bi-people-fill"></i> Registrations
+                </button>
+                <button class="btn btn-outline-info me-2" @onclick='() => Nav.NavigateTo("/ManageFeedback")'>
+                    <i class="bi bi-chat-left-text-fill"></i> Feedback & Ratings
+                </button>
+                <button class="btn btn-primary" @onclick='() => Nav.NavigateTo("/ManageEvents")'>+ Add New Event</button>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-4">
+                <div class="card bg-info text-white mb-4 shadow-sm">
+                    <div class="card-body">
+                        <h5 class="card-title">Total Events</h5>
+                        <p class="display-4">@events.Count</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card bg-success text-white mb-4 shadow-sm">
+                    <div class="card-body">
+                        <h5 class="card-title">Pending RSVPs</h5>
+                        <p class="display-4">@pendingRSVPs</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4" style="cursor: pointer;" @onclick='() => Nav.NavigateTo("/ManageFeedback")'>
+                <div class="card bg-warning text-dark mb-4 shadow-sm">
+                    <div class="card-body">
+                        <h5 class="card-title">Feedback Count</h5>
+                        <p class="display-4">@feedbackCount</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4" id="events-section">
+            <h3>Manage Events</h3>
+            <table class="table table-hover mt-3 shadow-sm bg-white rounded">
+                <thead class="thead-dark">
+                    <tr>
+                        <th>Title</th>
+                        <th>Date</th>
+                        <th>Price</th>
+                        <th>Category</th>
+                        <th>Labels</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var ev in events.Take(10))
+                    {
+                        <tr>
+                            <td>@ev.Title</td>
+                            <td>@ev.Date?.ToString("yyyy-MM-dd")</td>
+                            <td>LKR @ev.Price</td>
+                            <td>@ev.Category</td>
+                            <td>
+                                <div class="btn-group btn-group-sm">
+                                    <button class="btn @(ev.ManualStatus == "New" ? "btn-warning" : "btn-outline-warning")" 
+                                            @onclick='() => ToggleStatus(ev, "New")' title="Mark as New">
+                                        <i class="bi bi-star-fill"></i> New
+                                    </button>
+                                    <button class="btn @(ev.ManualStatus == "Ongoing" ? "btn-success" : "btn-outline-success")" 
+                                            @onclick='() => ToggleStatus(ev, "Ongoing")' title="Mark as Ongoing">
+                                        <i class="bi bi-play-fill"></i> Ongoing
+                                    </button>
+                                </div>
+                            </td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-primary me-1" @onclick='() => Nav.NavigateTo($"/ManageEvents/{ev.Id}")'>
+                                    <i class="bi bi-pencil-fill"></i> Edit
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => HandleDelete(ev.Id)">
+                                    <i class="bi bi-trash-fill"></i> Delete
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <button class="btn btn-link" @onclick='() => Nav.NavigateTo("/Events")'>View All Events</button>
+        </div>
+    </div>
+}
+
+@code {
+    List<Event> events = new();
+    int pendingRSVPs = 0;
+    int feedbackCount = 0;
+    private bool isAdmin = false;
+    private bool isCheckingAccess = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CheckAccess();
+        if (isAdmin)
+        {
+            await LoadDashboardData();
+        }
+    }
+
+    private async Task CheckAccess()
+    {
+        isCheckingAccess = true;
+        try
+        {
+            var user = await JS.InvokeAsync<LoginResult>("firebaseAuth.getUser");
+            isAdmin = user?.Role == "Admin";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error checking access: " + ex.Message);
+            isAdmin = false;
+        }
+        finally
+        {
+            isCheckingAccess = false;
+        }
+    }
+
+    private async Task ScrollToEvents()
+    {
+        await JS.InvokeVoidAsync("eventInterop.scrollIntoView", "events-section");
+    }
+
+    private async Task LoadDashboardData()
+    {
+        try {
+            var allEvents = await JS.InvokeAsync<List<Event>>("eventInterop.getEvents");
+            if (allEvents != null) events = allEvents;
+
+            var rsvps = await JS.InvokeAsync<List<RSVP>>("eventInterop.getRSVPs");
+            if (rsvps != null) pendingRSVPs = rsvps.Count(r => r.Status == "Pending");
+
+            var feedback = await JS.InvokeAsync<List<Feedback>>("eventInterop.getFeedback");
+            if (feedback != null) feedbackCount = feedback.Count;
+        }
+        catch (Exception ex) {
+            Console.WriteLine("Error loading dashboard data: " + ex.Message);
+        }
+    }
+
+    private async Task ToggleStatus(Event ev, string status)
+    {
+        var originalStatus = ev.ManualStatus;
+        var newStatus = ev.ManualStatus == status ? "" : status;
+        ev.ManualStatus = newStatus;
+        try {
+            var result = await JS.InvokeAsync<dynamic>("eventInterop.updateEvent", ev.Id, new { ManualStatus = newStatus });
+            // Optionally reload to ensure sync
+            // await LoadDashboardData();
+        } catch (Exception ex) {
+            ev.ManualStatus = originalStatus; // Rollback
+            Console.WriteLine("Error updating status: " + ex.Message);
+        }
+    }
+
+    private async Task HandleDelete(string id)
+    {
+        if (await JS.InvokeAsync<bool>("confirm", "Are you sure you want to delete this event? This action cannot be undone."))
+        {
+            try {
+                var result = await JS.InvokeAsync<dynamic>("eventInterop.deleteEvent", id);
+                await LoadDashboardData(); // Refresh list
+            } catch (Exception ex) {
+                Console.WriteLine("Error deleting event: " + ex.Message);
+            }
+        }
+    }
+
+    public class LoginResult
+    {
+        public bool Success { get; set; }
+        public string? Email { get; set; }
+        public string? Role { get; set; }
+        public string? Error { get; set; }
+    }
+}

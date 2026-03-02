@@ -1,0 +1,159 @@
+@page "/ManageFeedback"
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@using EventHub.Models
+
+@if (isCheckingAccess)
+{
+    <div class="container mt-5 text-center">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2 text-muted">Verifying access...</p>
+    </div>
+}
+else if (!isAdmin)
+{
+    <div class="container mt-5">
+        <div class="row justify-content-center">
+            <div class="col-md-6 text-center">
+                <div class="card shadow-lg border-0 p-5" style="border-radius: 20px;">
+                    <i class="bi bi-exclamation-triangle-fill text-danger display-1 mb-4"></i>
+                    <h1 class="fw-bold text-danger">Access Denied</h1>
+                    <p class="lead text-muted mb-4">You do not have permission to access this page.</p>
+                    <button class="btn btn-primary btn-lg" @onclick='() => Nav.NavigateTo("/Login")'>Go to Login</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container mt-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1><i class="bi bi-chat-left-dots-fill text-primary"></i> Feedback & Ratings</h1>
+            <button class="btn btn-outline-secondary" @onclick='() => Nav.NavigateTo("/AdminDashboard")'>
+                <i class="bi bi-arrow-left"></i> Back to Dashboard
+            </button>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="text-center p-5">
+                <div class="spinner-border text-primary" role="status"></div>
+                <p class="mt-2">Loading feedback data...</p>
+            </div>
+        }
+        else if (!feedbackList.Any())
+        {
+            <div class="alert alert-info text-center p-5 shadow-sm border-0" style="border-radius: 15px;">
+                <i class="bi bi-info-circle display-4"></i>
+                <p class="mt-3 fs-5">No feedback records found yet.</p>
+            </div>
+        }
+        else
+        {
+            @foreach (var group in feedbackList.GroupBy(f => f.EventId))
+            {
+                var eventName = GetEventName(group.Key);
+                <div class="card mb-4 shadow-sm border-0" style="border-radius: 15px; overflow: hidden;">
+                    <div class="card-header bg-primary text-white p-3">
+                        <h5 class="mb-0"><i class="bi bi-calendar-event me-2"></i> @eventName</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-hover mb-0">
+                            <thead class="bg-light text-muted small text-uppercase">
+                                <tr>
+                                    <th class="ps-4" style="width: 150px;">Rating</th>
+                                    <th>Comment</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var fb in group)
+                                {
+                                    <tr>
+                                        <td class="ps-4">
+                                            @for (int i = 1; i <= 5; i++)
+                                            {
+                                                <i class="bi @(i <= fb.Rating ? "bi-star-fill text-warning" : "bi-star text-muted")" style="font-size: 0.9rem;"></i>
+                                            }
+                                        </td>
+                                        <td>@fb.Comments</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    private List<Feedback> feedbackList = new();
+    private List<Event> events = new();
+    private bool isAdmin = false;
+    private bool isCheckingAccess = true;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CheckAccess();
+        if (isAdmin)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task CheckAccess()
+    {
+        isCheckingAccess = true;
+        try
+        {
+            var user = await JS.InvokeAsync<LoginResult>("firebaseAuth.getUser");
+            isAdmin = user?.Role == "Admin";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error checking access: " + ex.Message);
+            isAdmin = false;
+        }
+        finally
+        {
+            isCheckingAccess = false;
+        }
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            feedbackList = await JS.InvokeAsync<List<Feedback>>("eventInterop.getFeedback");
+            events = await JS.InvokeAsync<List<Event>>("eventInterop.getEvents");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error loading feedback: " + ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string GetEventName(string eventId)
+    {
+        var ev = events.FirstOrDefault(e => e.Id == eventId);
+        return ev?.Title ?? "Unknown Event";
+    }
+
+    public class LoginResult
+    {
+        public bool Success { get; set; }
+        public string? Email { get; set; }
+        public string? Role { get; set; }
+        public string? Error { get; set; }
+    }
+}

@@ -1,0 +1,93 @@
+﻿@page "/Login"
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@using EventHub.Models
+
+<div class="container h-100 mt-5">
+    <div class="row justify-content-center align-items-center h-100">
+        <div class="col-md-5">
+            <div class="card shadow-lg border-0" style="border-radius: 20px;">
+                <div class="card-body p-5">
+                    <div class="text-center mb-4">
+                        <i class="bi bi-shield-lock display-1 text-primary"></i>
+                        <h2 class="fw-bold mt-2">Admin Portal</h2>
+                        <p class="text-muted">Secure Access for Management</p>
+                    </div>
+                    
+                    <EditForm Model="@loginModel" OnValidSubmit="HandleLogin">
+                        <div class="mb-3">
+                            <label class="form-label">Username / Email</label>
+                            <InputText class="form-control form-control-lg" @bind-Value="loginModel.Email" placeholder="admin or email@example.com" required />
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label">Password</label>
+                            <InputText type="password" class="form-control form-control-lg" @bind-Value="loginModel.Password" placeholder="••••••••" required />
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary btn-lg w-100 fw-bold shadow-sm" disabled="@isLoggingIn">
+                            @(isLoggingIn ? "Authenticating..." : "Sign In")
+                        </button>
+                    </EditForm>
+
+                    @if (!string.IsNullOrEmpty(errorMessage))
+                    {
+                        <div class="alert alert-danger mt-4 border-0 shadow-sm text-center">
+                            @errorMessage
+                        </div>
+                    }
+
+                    <div class="text-center mt-4">
+                        <p class="small text-muted mb-0">Unauthorized access is prohibited.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private LoginModel loginModel = new();
+    private bool isLoggingIn = false;
+    private string errorMessage = "";
+
+    private async Task HandleLogin()
+    {
+        isLoggingIn = true;
+        errorMessage = "";
+        try
+        {
+            var result = await JS.InvokeAsync<LoginResult>("firebaseAuth.signIn", loginModel.Email, loginModel.Password);
+            if (result.Success)
+            {
+                if (result.Role == "Admin") Nav.NavigateTo("/AdminDashboard");
+                else Nav.NavigateTo("/Events");
+            }
+            else
+            {
+                errorMessage = result.Error ?? "Authentication failed.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "An unexpected error occurred: " + ex.Message;
+        }
+        finally
+        {
+            isLoggingIn = false;
+        }
+    }
+
+    public class LoginModel
+    {
+        public string Email { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+    }
+
+    public class LoginResult
+    {
+        public bool Success { get; set; }
+        public string? Email { get; set; }
+        public string? Role { get; set; }
+        public string? Error { get; set; }
+    }
+}

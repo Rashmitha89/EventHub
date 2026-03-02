@@ -1,0 +1,170 @@
+@page "/EventDetails/{Id}"
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@using EventHub.Models
+
+@if (ev == null)
+{
+    <div class="container text-center mt-5">
+        <p><em>Loading event details...</em></p>
+    </div>
+}
+else
+{
+    <div class="container mt-4 mb-5">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="/Events">Events</a></li>
+                <li class="breadcrumb-item active">@ev.Title</li>
+            </ol>
+        </nav>
+
+        <div class="row g-5 mt-2">
+            <!-- Left: Poster & Basic Info -->
+            <div class="col-lg-7">
+                <img src="@(string.IsNullOrEmpty(ev.Image) ? "https://via.placeholder.com/800x400?text=Event+Poster" : ev.Image)" class="img-fluid rounded shadow-lg mb-4" alt="Event Poster" style="width: 100%;">
+                <h1 class="fw-bold">@ev.Title</h1>
+                <div class="d-flex flex-wrap gap-3 my-3">
+                    <span class="badge bg-secondary p-2"><i class="bi bi-tag me-1"></i>@ev.Category</span>
+                    <span class="badge bg-light text-dark border p-2"><i class="bi bi-geo-alt me-1"></i>@ev.Location</span>
+                    <span class="badge bg-light text-dark border p-2"><i class="bi bi-calendar-event me-1"></i>@ev.Date?.ToString("MMMM dd, yyyy")</span>
+                </div>
+                <hr />
+                <h4 class="fw-bold mt-4">About the Event</h4>
+                <p class="lead" style="white-space: pre-line;">@ev.Description</p>
+                
+                <div class="mt-5">
+                    <h4>Feedback</h4>
+                    @if (feedbacks == null || feedbacks.Count == 0)
+                    {
+                        <p class="text-muted italic">No feedback yet. Be the first to share your experience!</p>
+                    }
+                    else
+                    {
+                        @foreach (var f in feedbacks)
+                        {
+                            <div class="card mb-2 bg-light border-0 shadow-sm">
+                                <div class="card-body py-2">
+                                    <div class="d-flex justify-content-between">
+                                        <strong>@f.StudentName</strong>
+                                        <div class="text-warning">
+                                            @for (int i = 0; i < f.Rating; i++) { <i class="bi bi-star-fill"></i> }
+                                        </div>
+                                    </div>
+                                    <p class="mb-0">@f.Comments</p>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            <!-- Right: RSVP Form -->
+            <div class="col-lg-5">
+                <div class="card shadow-lg sticky-top" style="top: 2rem; border: none; border-radius: 15px;">
+                    <div class="card-body p-4">
+                        <div class="text-center mb-4">
+                            <h3 class="text-success fw-bold">LKR @ev.Price</h3>
+                            <p class="text-muted">Per Participant</p>
+                        </div>
+                        <hr />
+                        <h5 class="fw-bold mb-3">RSVP for this Event</h5>
+                        <EditForm Model="@rsvp" OnValidSubmit="HandleRSVP">
+                            <div class="mb-3">
+                                <label class="form-label">Full Name</label>
+                                <InputText class="form-control" @bind-Value="rsvp.StudentName" required />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Email Address</label>
+                                <InputText class="form-control" @bind-Value="rsvp.StudentEmail" required type="email" />
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100 py-3 fw-bold" disabled="@isSubmitting">
+                                @(isSubmitting ? "Processing..." : "Register Now")
+                            </button>
+                        </EditForm>
+
+                        @if (rsvpSuccess)
+                        {
+                            <div class="alert alert-success mt-3 shadow-sm border-0">
+                                <i class="bi bi-check-circle-fill me-2"></i> Registration Successful!
+                            </div>
+                        }
+
+                        <hr class="my-4" />
+                        
+                        <h5 class="fw-bold mb-3">Provide Feedback</h5>
+                        <EditForm Model="@feedback" OnValidSubmit="HandleFeedback">
+                            <div class="mb-3">
+                                <label class="form-label">Rating (1-5)</label>
+                                <InputNumber class="form-control" @bind-Value="feedback.Rating" min="1" max="5" required />
+                            </div>
+                            <div class="mb-3">
+                                <InputTextArea class="form-control" @bind-Value="feedback.Comments" placeholder="How was the event?" rows="2" required />
+                            </div>
+                            <button type="submit" class="btn btn-outline-dark w-100" disabled="@isFeedbackSubmitting">
+                                 Submit Feedback
+                            </button>
+                        </EditForm>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+    Event? ev;
+    RSVP rsvp = new();
+    Feedback feedback = new();
+    List<Feedback>? feedbacks;
+    bool isSubmitting = false;
+    bool isFeedbackSubmitting = false;
+    bool rsvpSuccess = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrEmpty(Id))
+        {
+            ev = await JS.InvokeAsync<Event>("eventInterop.getEventById", Id);
+            await LoadFeedback();
+            rsvp.EventId = Id;
+            feedback.EventId = Id;
+        }
+    }
+
+    private async Task LoadFeedback()
+    {
+        var allFeedback = await JS.InvokeAsync<List<Feedback>>("eventInterop.getFeedback");
+        feedbacks = allFeedback?.Where(f => f.EventId == Id).ToList();
+    }
+
+    private async Task HandleRSVP()
+    {
+        isSubmitting = true;
+        try {
+            await JS.InvokeVoidAsync("eventInterop.saveRSVP", rsvp);
+            rsvpSuccess = true;
+            rsvp = new RSVP { EventId = Id ?? "" }; // Clear form
+        }
+        catch (Exception ex) {
+            Console.WriteLine(ex.Message);
+        }
+        finally { isSubmitting = false; }
+    }
+
+    private async Task HandleFeedback()
+    {
+        isFeedbackSubmitting = true;
+        try {
+            feedback.StudentName = "Anonymous Student"; // For now simplified
+            await JS.InvokeVoidAsync("eventInterop.saveFeedback", feedback);
+            feedback = new Feedback { EventId = Id ?? "" }; // Clear
+            await LoadFeedback(); // Refresh
+        }
+        catch (Exception ex) {
+            Console.WriteLine(ex.Message);
+        }
+        finally { isFeedbackSubmitting = false; }
+    }
+}

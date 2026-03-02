@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Campus EventHub</title>
+    <base href="/" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link href="EventHub.styles.css" rel="stylesheet" />
+    <link href="manifest.webmanifest" rel="manifest" />
+    <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+    <script type="importmap"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import {
+            getFirestore, collection, addDoc, getDocs,
+            getDoc,
+            doc,
+            updateDoc,
+            deleteDoc,
+            Timestamp
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
+        import {
+            getAuth,
+            signInWithEmailAndPassword,
+            onAuthStateChanged,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+
+        // Pre-define interop objects to avoid "undefined" errors in Blazor
+        window.firebaseAuth = {
+            signIn: async () => ({ success: false, error: "Firebase not initialized. Paste your config in index.html." }),
+            logout: async () => { },
+            getUser: async () => null
+        };
+        window.eventInterop = {
+            getEvents: async () => [],
+            getRSVPs: async () => [],
+            getFeedback: async () => [],
+            scrollIntoView: (elementId) => {
+                const element = document.getElementById(elementId);
+                if (element) {
+                    element.scrollIntoView({ behavior: 'smooth' });
+                }
+            }
+        };
+
+        // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+        const firebaseConfig = {
+            apiKey: "AIzaSyBMSgKO5Z91mNizZvfy3W1jeU4FZ41U51E",
+            authDomain: "event-hub-f4b44.firebaseapp.com",
+            projectId: "event-hub-f4b44",
+            storageBucket: "event-hub-f4b44.firebasestorage.app",
+            messagingSenderId: "7304234821",
+            appId: "1:7304234821:web:56b48e2a2ec78f2f51602c",
+            measurementId: "G-M12J2Q3LMC"
+        };
+
+        try {
+            const app = initializeApp(firebaseConfig);
+            const db = getFirestore(app);
+            const storage = getStorage(app);
+            const auth = getAuth(app);
+
+            // Update with real functionality
+            Object.assign(window.firebaseAuth, {
+                signIn: async (email, password) => {
+                    // Hardcoded testing credentials
+                    if (email === "admin" && password === "1234") {
+                        localStorage.setItem("test_session", "Admin");
+                        return { success: true, email: "admin@test.com", role: "Admin" };
+                    }
+
+                    try {
+                        const userInfo = await
+                            signInWithEmailAndPassword(auth, email, password);
+                        // Check user role from Firestore
+                        const userDoc = await getDoc(doc(db, "users", email));
+                        const role = userDoc.exists() ? userDoc.data().role : "Student";
+                        return { success: true, email: userInfo.user.email, role: role };
+                    } catch (e) {
+                        return { success: false, error: e.message };
+                    }
+                },
+                logout: async () => {
+                    localStorage.removeItem("test_session");
+                    await signOut(auth);
+                },
+                getUser: async () => {
+                    const testSession = localStorage.getItem("test_session");
+                    if (testSession === "Admin") {
+                        return { email: "admin@test.com", role: "Admin" };
+                    }
+
+                    if (auth && auth.currentUser) {
+                        const userDoc = await getDoc(doc(db, "users", auth.currentUser.email));
+                        const role = userDoc.exists() ? userDoc.data().role : "Student";
+                        return { email: auth.currentUser.email, role: role };
+                    }
+                    return null;
+                }
+            });
+
+            Object.assign(window.eventInterop, {
+                // --- Event Management ---
+                saveEvent: async (eventData) => {
+                    try {
+                        console.log("Saving event (normalizing casing):", eventData);
+                        // Convert to lowercase keys for Firestore consistency
+                        const cleanData = {
+                            title: eventData.Title || eventData.title || "",
+                            description: eventData.Description || eventData.description || "",
+                            location: eventData.Location || eventData.location || "",
+                            category: eventData.Category || eventData.category || "",
+                            price: eventData.Price || eventData.price || 0,
+                            image: eventData.Image || eventData.image || "",
+                            manualStatus: eventData.ManualStatus || eventData.manualStatus || ""
+                        };
+
+                        const dateVal = eventData.Date || eventData.date;
+                        if (dateVal) {
+                            cleanData.date = Timestamp.fromDate(new Date(dateVal));
+                        }
+
+                        const docref = await addDoc(collection(db, "events"), cleanData);
+                        return { success: true, id: docref.id };
+                    } catch (e) {
+                        console.error("Save error:", e);
+                        return { success: false, error: e.message };
+                    }
+                },
+                getEvents: async () => {
+                    console.log("Fetching events from Firestore collection: 'events'...");
+                    const querySnap = await getDocs(collection(db, "events"));
+                    const events = querySnap.docs.map(doc => {
+                        const data = doc.data();
+                        let rawDate = data.date || data.Date;
+                        let formattedDate = null;
+
+                        if (rawDate && typeof rawDate.toDate === 'function') {
+                            formattedDate = rawDate.toDate().toISOString();
+                        } else if (rawDate && typeof rawDate === 'string' && rawDate !== "") {
+                            try { formattedDate = new Date(rawDate).toISOString(); } catch (e) { formattedDate = null; }
+                        }
+
+                        return {
+                            Id: doc.id,
+                            Title: data.title || data.Title || "",
+                            Description: data.description || data.description || "",
+                            Date: formattedDate,
+                            Location: data.location || data.Location || "",
+                            Price: data.price || data.Price || 0,
+                            Category: data.category || data.Category || "",
+                            Image: data.image || data.Image || "",
+                            ManualStatus: data.manualStatus || data.ManualStatus || ""
+                        };
+                    });
+                    console.log("Events array for Blazor:", events);
+                    return events;
+                },
+                getEventById: async (id) => {
+                    const docRef = doc(db, "events", id);
+                    const docSnap = await getDoc(docRef);
+                    if (docSnap.exists()) {
+                        const data = docSnap.data();
+                        let rawDate = data.date || data.Date;
+                        let formattedDate = null;
+
+                        if (rawDate && typeof rawDate.toDate === 'function') {
+                            formattedDate = rawDate.toDate().toISOString();
+                        } else if (rawDate && typeof rawDate === 'string' && rawDate !== "") {
+                            try { formattedDate = new Date(rawDate).toISOString(); } catch (e) { formattedDate = null; }
+                        }
+
+                        return {
+                            Id: docSnap.id,
+                            Title: data.title || data.Title || "",
+                            Description: data.description || data.Description || "",
+                            Date: formattedDate,
+                            Location: data.location || data.Location || "",
+                            Price: data.price || data.Price || 0,
+                            Category: data.category || data.Category || "",
+                            Image: data.image || data.Image || "",
+                            ManualStatus: data.manualStatus || data.ManualStatus || ""
+                        };
+                    }
+                    return null;
+                },
+                updateEvent: async (id, eventData) => {
+                    try {
+                        console.log("Updating event (normalizing casing):", id, eventData);
+                        // Map back to lowercase keys for Firestore
+                        const cleanData = {};
+                        if (eventData.Title !== undefined || eventData.title !== undefined) cleanData.title = eventData.Title || eventData.title;
+                        if (eventData.Description !== undefined || eventData.description !== undefined) cleanData.description = eventData.Description || eventData.description;
+                        if (eventData.Location !== undefined || eventData.location !== undefined) cleanData.location = eventData.Location || eventData.location;
+                        if (eventData.Category !== undefined || eventData.category !== undefined) cleanData.category = eventData.Category || eventData.category;
+                        if (eventData.Price !== undefined || eventData.price !== undefined) cleanData.price = eventData.Price || eventData.price;
+                        if (eventData.Image !== undefined || eventData.image !== undefined) cleanData.image = eventData.Image || eventData.image;
+                        if (eventData.ManualStatus !== undefined || eventData.manualStatus !== undefined) cleanData.manualStatus = eventData.ManualStatus || eventData.manualStatus;
+
+                        const dateVal = eventData.Date || eventData.date;
+                        if (dateVal) {
+                            cleanData.date = Timestamp.fromDate(new Date(dateVal));
+                        }
+
+                        const docRef = doc(db, "events", id);
+                        await updateDoc(docRef, cleanData);
+                        return { success: true };
+                    } catch (e) {
+                        console.error("Update error:", e);
+                        return { success: false, error: e.message };
+                    }
+                },
+                deleteEvent: async (id) => {
+                    try {
+                        await deleteDoc(doc(db, "events", id));
+                        return { success: true };
+                    } catch (e) {
+                        return { success: false, error: e.message };
+                    }
+                },
+
+                // --- RSVP Management ---
+                saveRSVP: async (rsvpData) => {
+                    try {
+                        console.log("Saving RSVP (normalizing casing):", rsvpData);
+                        const cleanData = {
+                            eventId: rsvpData.EventId || rsvpData.eventId || "",
+                            studentName: rsvpData.StudentName || rsvpData.studentName || "",
+                            studentEmail: rsvpData.StudentEmail || rsvpData.studentEmail || "",
+                            status: rsvpData.Status || rsvpData.status || "Pending",
+                            registrationDate: rsvpData.RegistrationDate || rsvpData.registrationDate || new Date().toISOString()
+                        };
+                        const docref = await addDoc(collection(db, "rsvps"), cleanData);
+                        return { success: true, id: docref.id };
+                    } catch (e) {
+                        console.error("RSVP save error:", e);
+                        return { success: false, error: e.message };
+                    }
+                },
+                getRSVPs: async () => {
+                    const querySnap = await getDocs(collection(db, "rsvps"));
+                    return querySnap.docs.map(doc => {
+                        const data = doc.data();
+                        let rawDate = data.registrationDate || data.RegistrationDate || data.date || data.Date;
+                        let formattedDate = null;
+
+                        if (rawDate && typeof rawDate.toDate === 'function') {
+                            formattedDate = rawDate.toDate().toISOString();
+                        } else if (rawDate && typeof rawDate === 'string' && rawDate !== "") {
+                            try { formattedDate = new Date(rawDate).toISOString(); } catch (e) { formattedDate = null; }
+                        }
+
+                        // Return EXACT property names as defined in RSVP.cs
+                        return {
+                            Id: doc.id,
+                            EventId: data.eventId || data.EventId || "",
+                            StudentName: data.studentName || data.StudentName || "",
+                            StudentEmail: data.studentEmail || data.StudentEmail || "",
+                            RegistrationDate: formattedDate || new Date().toISOString(),
+                            Status: data.status || data.Status || "Pending"
+                        };
+                    });
+                },
+                updateRSVPStatus: async (id, status) => {
+                    try {
+                        const docRef = doc(db, "rsvps", id);
+                        await updateDoc(docRef, { status: status });
+                        return { success: true };
+                    } catch (e) {
+                        return { success: false, error: e.message };
+                    }
+                },
+
+                // --- Feedback Management ---
+                saveFeedback: async (feedbackData) => {
+                    try {
+                        const docref = await addDoc(collection(db, "feedback"), feedbackData);
+                        return { success: true, id: docref.id };
+                    } catch (e) {
+                        return { success: false, error: e.message };
+                    }
+                },
+                getFeedback: async () => {
+                    const querySnap = await getDocs(collection(db, "feedback"));
+                    return querySnap.docs.map(doc => {
+                        const data = doc.data();
+                        // Handle SubmittedAt
+                        if (data.submittedAt && typeof data.submittedAt.toDate === 'function') {
+                            data.submittedAt = data.submittedAt.toDate().toISOString();
+                        } else if (!data.submittedAt || data.submittedAt === "") {
+                            data.submittedAt = null;
+                        }
+                        return { id: doc.id, ...data };
+                    });
+                }
+            });
+
+        } catch (e) {
+            console.warn("Firebase Initialization failed (likely missing config). Testing mode available.");
+            // Keep hardcoded admin for testing even if Firebase fails
+            window.firebaseAuth.signIn = async (email, password) => {
+                if (email === "admin" && password === "1234") {
+                    localStorage.setItem("test_session", "Admin");
+                    return { success: true, email: "admin@test.com", role: "Admin" };
+                }
+                return { success: false, error: "Firebase not initialized. Use 'admin'/'1234' for UI testing." };
+            };
+        }
+
+    </script>
+</head>
+
+<body>
+    <div id="app">
+        <svg class="loading-progress">
+            <circle r="40%" cx="50%" cy="50%" />
+            <circle r="40%" cx="50%" cy="50%" />
+        </svg>
+        <div class="loading-progress-text"></div>
+    </div>
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">🗙</span>
+    </div>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script>navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });</script>
+</body>
+
+</html>
